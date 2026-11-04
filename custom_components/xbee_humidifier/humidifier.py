@@ -18,8 +18,8 @@ from homeassistant.components.humidifier import (
 )
 from homeassistant.components.recorder import get_instance, history
 from homeassistant.const import ATTR_MODE, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import State, callback
-from homeassistant.helpers.event import async_track_state_change
+from homeassistant.core import Event, EventStateChangedData, State, callback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import (
@@ -137,13 +137,11 @@ class XBeeHumidifier(XBeeHumidifierEntity, HumidifierEntity, RestoreEntity):
                 STATE_UNKNOWN,
                 STATE_UNAVAILABLE,
             ):
-                await self._async_sensor_changed(
-                    self._sensor_entity_id, None, sensor_state
-                )
+                await self._async_update_sensor(sensor_state)
 
             # Add listener
             if self._remove_sensor_tracking is None:
-                self._remove_sensor_tracking = async_track_state_change(
+                self._remove_sensor_tracking = async_track_state_change_event(
                     self.hass, self._sensor_entity_id, self._async_sensor_changed
                 )
                 self.async_on_remove(self._remove_sensor_tracking)
@@ -317,10 +315,14 @@ class XBeeHumidifier(XBeeHumidifierEntity, HumidifierEntity, RestoreEntity):
             self._attr_target_humidity = humidity
             self.async_write_ha_state()
 
-    async def _async_sensor_changed(self, entity_id, old_state, new_state):
+    async def _async_sensor_changed(self, event: Event[EventStateChangedData]) -> None:
         """Handle ambient humidity changes."""
-        if new_state is not None:
-            new_state = new_state.state
+        if (new_state := event.data["new_state"]) is not None:
+            await self._async_update_sensor(new_state)
+
+    async def _async_update_sensor(self, state: State) -> None:
+        """Update ambient humidity from a sensor state."""
+        new_state = state.state
 
         try:
             new_state = float(new_state)
