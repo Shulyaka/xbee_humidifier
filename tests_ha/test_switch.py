@@ -126,7 +126,7 @@ async def test_restore_state(
     )
     await hass.async_block_till_done()
 
-    assert mock_get_last_state.call_count == 4
+    mock_get_last_state.assert_awaited_once()
 
     assert hass.states.get(ENT_PUMP_BLOCK).state == STATE_ON
 

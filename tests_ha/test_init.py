@@ -2,23 +2,46 @@
 
 import datetime as dt
 from collections.abc import Callable
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
-from homeassistant.components.humidifier import DOMAIN as HUMIDIFIER, SERVICE_SET_MODE
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_MODE
+from homeassistant.components.humidifier import (
+    ATTR_HUMIDITY,
+    DOMAIN as HUMIDIFIER,
+    MODE_AWAY,
+    MODE_NORMAL,
+    SERVICE_SET_HUMIDITY,
+    SERVICE_SET_MODE,
+)
+from homeassistant.components.number import (
+    ATTR_VALUE,
+    DOMAIN as NUMBER,
+    SERVICE_SET_VALUE,
+)
+from homeassistant.components.switch import DOMAIN as SWITCH
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_MODE,
+    SERVICE_TURN_ON,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+)
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import restore_state
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     mock_restore_cache,
 )
 
-from .conftest import commands
+from .conftest import cached_values, commands
 from .const import IEEE
 
 ENTITY1 = "humidifier.xbee_humidifier_main_unit_xbee_humidifier_1_humidifier"
 ENTITY2 = "humidifier.xbee_humidifier_main_unit_xbee_humidifier_2_humidifier"
 ENTITY3 = "humidifier.xbee_humidifier_main_unit_xbee_humidifier_3_humidifier"
+PUMP_BLOCK = "switch.xbee_humidifier_main_unit_pump_block"
+PUMP_SPEED = "number.xbee_humidifier_main_unit_pump_speed"
 
 
 def test_test(hass):
@@ -333,7 +356,11 @@ async def test_init_from_history(hass, data_from_device, test_config_entry):
         "on",
         restored_attributes1,
     )
-    states[ENTITY1] = [fake_state]
+    states[ENTITY1] = [
+        State(ENTITY1, "off"),
+        fake_state,
+        State(ENTITY1, STATE_UNAVAILABLE),
+    ]
 
     fake_state = State(
         ENTITY2,
@@ -349,10 +376,16 @@ async def test_init_from_history(hass, data_from_device, test_config_entry):
     )
     states[ENTITY3] = [fake_state]
 
-    with patch(
-        "homeassistant.components.recorder.history.get_last_state_changes",
-        return_value=states,
-    ) as mock_history:
+    with (
+        patch(
+            "custom_components.xbee_humidifier.humidifier.XBeeHumidifier.async_get_last_extra_data",
+            return_value=None,
+        ),
+        patch(
+            "homeassistant.components.recorder.history.get_last_state_changes",
+            return_value=states,
+        ) as mock_history,
+    ):
         assert await hass.config_entries.async_reload(test_config_entry.entry_id)
         await hass.async_block_till_done()
         assert mock_history.call_count == 3
@@ -708,3 +741,92 @@ async def test_connection_recovery(hass, data_from_device, test_config_entry):
     assert commands["mode"].call_args_list[0][0][0] == 0
     assert commands["mode"].call_args_list[1][0][0] == 1
     assert commands["mode"].call_args_list[2][0][0] == 2
+
+
+@pytest.mark.usefixtures("data_from_device", "test_1")
+async def test_restore_after_unavailable_reload(
+    hass: HomeAssistant,
+    data_from_device: Callable[[HomeAssistant, str, dict[str, object]], None],
+    test_config_entry: MockConfigEntry,
+) -> None:
+    """Restore the latest zone and pump settings after both sides restart."""
+    for domain, service, data in [
+        (
+            HUMIDIFIER,
+            SERVICE_SET_HUMIDITY,
+            {ATTR_ENTITY_ID: ENTITY2, ATTR_HUMIDITY: 55},
+        ),
+        (HUMIDIFIER, SERVICE_SET_MODE, {ATTR_ENTITY_ID: ENTITY2, ATTR_MODE: MODE_AWAY}),
+        (
+            HUMIDIFIER,
+            SERVICE_SET_HUMIDITY,
+            {ATTR_ENTITY_ID: ENTITY2, ATTR_HUMIDITY: 37},
+        ),
+        (HUMIDIFIER, SERVICE_TURN_ON, {ATTR_ENTITY_ID: ENTITY2}),
+        (SWITCH, SERVICE_TURN_ON, {ATTR_ENTITY_ID: PUMP_BLOCK}),
+        (NUMBER, SERVICE_SET_VALUE, {ATTR_ENTITY_ID: PUMP_SPEED, ATTR_VALUE: 0}),
+    ]:
+        await hass.services.async_call(domain, service, data, blocking=True)
+
+    coordinator = hass.data["xbee_humidifier"][test_config_entry.entry_id]
+    coordinator.async_set_update_error(TimeoutError())
+    await hass.async_block_till_done()
+    assert hass.states.get(ENTITY2).state == STATE_UNAVAILABLE
+    assert hass.states.get(PUMP_SPEED).state == STATE_UNAVAILABLE
+    assert hass.states.get(PUMP_BLOCK).state == STATE_ON
+
+    restore = restore_state.async_get(hass)
+    await restore.async_dump_states()
+    assert await hass.config_entries.async_unload(test_config_entry.entry_id)
+    await restore.async_load()
+
+    with patch.dict(commands, bind=MagicMock(side_effect=TimeoutError)):
+        assert not await hass.config_entries.async_setup(test_config_entry.entry_id)
+        assert test_config_entry.state is ConfigEntryState.SETUP_RETRY
+
+    cached_values.clear()
+    commands["pump_speed"].return_value = 252
+    commands["pump_block"].return_value = False
+    commands["uptime"].return_value = -5
+    for cmd in ["mode", "target_hum", "hum", "pump_speed", "pump_block"]:
+        commands[cmd].reset_mock()
+
+    assert await hass.config_entries.async_reload(test_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    commands["mode"].assert_has_calls([call([1, MODE_NORMAL]), call([1, MODE_AWAY])])
+    commands["target_hum"].assert_has_calls([call([1, 55]), call([1, 37])])
+    commands["hum"].assert_any_call([1, True])
+    commands["pump_block"].assert_called_once_with(True)
+    commands["pump_speed"].assert_any_call(0)
+    assert hass.states.get(ENTITY2).state == STATE_UNAVAILABLE
+
+    data_from_device(hass, IEEE, {"available_1": True})
+    await hass.async_block_till_done()
+    state = hass.states.get(ENTITY2)
+    assert state.state == STATE_ON
+    assert state.attributes[ATTR_MODE] == MODE_AWAY
+    assert state.attributes[ATTR_HUMIDITY] == 37
+    assert state.attributes["saved_humidity"] == 55
+    assert hass.states.get(PUMP_SPEED).state == "0"
+
+
+@pytest.mark.usefixtures("data_from_device", "test_1")
+async def test_poll_detects_reset_after_live_start(
+    hass: HomeAssistant, test_config_entry: MockConfigEntry
+) -> None:
+    """Reapply settings when polling detects the first reboot after a healthy setup."""
+    commands["pump_block"].return_value = True
+    assert await hass.config_entries.async_reload(test_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(PUMP_BLOCK).state == STATE_ON
+
+    commands["uptime"].return_value = -10
+    commands["pump_block"].return_value = False
+    commands["pump_speed"].return_value = 100
+    commands["hum"].reset_mock()
+    await hass.data["xbee_humidifier"][test_config_entry.entry_id].async_refresh()
+    await hass.async_block_till_done()
+    commands["hum"].assert_any_call([0, True])
+    commands["pump_block"].assert_called_with(True)
+    commands["pump_speed"].assert_called_with(252)

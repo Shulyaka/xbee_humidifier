@@ -167,9 +167,8 @@ class XBeeHumidifierPumpBlockSwitch(XBeeHumidifierSwitch, RestoreEntity):
         """Run when entity about to be added."""
         await super().async_added_to_hass()
 
-        self._attr_is_on = False
-
         if self.coordinator.data.get("uptime", 0) <= 0:
+            self._attr_is_on = False
             if (old_state := await self.async_get_last_state()) is not None:
                 if old_state.state == STATE_ON:
                     await self._turn(True)
@@ -191,7 +190,10 @@ class XBeeHumidifierPumpBlockSwitch(XBeeHumidifierSwitch, RestoreEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
-        if self._attr_is_on is not None and self.coordinator.data.get("uptime", 0) <= 0:
+        if (
+            not self.coordinator.last_update_success
+            or self.coordinator.data.get("uptime", 0) <= 0
+        ):
             return  # Don't trust the data because the device has rebooted
 
         super()._handle_coordinator_update()
