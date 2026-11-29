@@ -1,6 +1,6 @@
 """Test xbee_humidifier."""
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from homeassistant.components.humidifier import (
     ATTR_ACTION,
@@ -187,6 +187,10 @@ async def test_humidifier_services(hass, data_from_device, test_config_entry):
     assert "current_humidity" not in hass.states.get(ENTITY2).attributes
 
 
+@patch(
+    "custom_components.xbee_humidifier.humidifier.XBeeHumidifier.async_get_last_extra_data",
+    new=AsyncMock(return_value=None),
+)
 @patch(
     "homeassistant.helpers.restore_state.RestoreEntity.async_get_last_state",
     return_value=State(

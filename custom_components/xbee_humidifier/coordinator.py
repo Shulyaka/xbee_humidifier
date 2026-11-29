@@ -409,6 +409,6 @@ class XBeeHumidifierDataUpdateCoordinator(DataUpdateCoordinator):
             value = int(self._timestamp + data["uptime"] + 0.5)
             await self.client.async_command("uptime", value)
             data["new_uptime"] = value
-            self._device_reset = False
 
+        self._device_reset = False
         return data

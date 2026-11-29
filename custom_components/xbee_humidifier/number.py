@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from homeassistant.components.number import (
     NumberDeviceClass,
-    NumberEntity,
     NumberEntityDescription,
+    RestoreNumber,
 )
 from homeassistant.components.number.const import NumberMode
 from homeassistant.const import EntityCategory
@@ -44,7 +44,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(numbers)
 
 
-class XBeeHumidifierNumber(XBeeHumidifierEntity, NumberEntity):
+class XBeeHumidifierNumber(XBeeHumidifierEntity, RestoreNumber):
     """Representation of an XBee Humidifier input numbers."""
 
     def __init__(
@@ -65,6 +65,18 @@ class XBeeHumidifierNumber(XBeeHumidifierEntity, NumberEntity):
         await super().async_added_to_hass()
 
         self._handle_coordinator_update()
+        if self.coordinator.data["uptime"] <= 0:
+            stored = await self.async_get_last_number_data()
+            if (
+                stored is not None
+                and stored.native_value is not None
+                and stored.native_value != self._attr_native_value
+            ):
+                await self.async_set_native_value(stored.native_value)
+
+        self.async_on_remove(
+            self.coordinator.add_subscriber("device_reset", self._update_device)
+        )
 
         async def async_update_state(value):
             self._attr_native_value = value
@@ -73,6 +85,11 @@ class XBeeHumidifierNumber(XBeeHumidifierEntity, NumberEntity):
         self.async_on_remove(
             self.coordinator.client.add_subscriber(self._name, async_update_state)
         )
+
+    async def _update_device(self) -> None:
+        """Restore the configured speed after a device reset."""
+        if self._attr_native_value is not None:
+            await self.async_set_native_value(self._attr_native_value)
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
@@ -85,7 +102,9 @@ class XBeeHumidifierNumber(XBeeHumidifierEntity, NumberEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
-        value = self.coordinator.data.get(self._name)
-        self._attr_native_value = value
+        if self.coordinator.last_update_success and (
+            self.coordinator.data["uptime"] > 0 or self._attr_native_value is None
+        ):
+            self._attr_native_value = self.coordinator.data.get(self._name)
 
         self.schedule_update_ha_state()

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from functools import partial
+from typing import Any
 
 from homeassistant.components.humidifier import (
     ATTR_ACTION,
@@ -17,10 +19,16 @@ from homeassistant.components.humidifier import (
     HumidifierEntityFeature,
 )
 from homeassistant.components.recorder import get_instance, history
-from homeassistant.const import ATTR_MODE, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import (
+    ATTR_MODE,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import Event, EventStateChangedData, State, callback
 from homeassistant.helpers.event import async_track_state_change_event
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 
 from . import (
     CONF_AWAY_HUMIDITY,
@@ -112,23 +120,7 @@ class XBeeHumidifier(XBeeHumidifierEntity, HumidifierEntity, RestoreEntity):
         if self.coordinator.data.get("uptime", 0) > 0:
             self._handle_coordinator_update()
         else:
-            if (
-                old_state := await self.async_get_last_state()
-            ) is not None and old_state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-                self._apply_state(old_state)
-            else:
-                entity_history = await get_instance(self.hass).async_add_executor_job(
-                    partial(
-                        history.get_last_state_changes,
-                        self.hass,
-                        10,
-                        entity_id=self.entity_id,
-                    )
-                )
-                for old_state in entity_history.get(self.entity_id, []):
-                    if old_state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-                        self._apply_state(old_state)
-                        break
+            await self._async_restore_settings()
             await self._update_device()
 
         if self._sensor_entity_id is not None:
@@ -172,45 +164,72 @@ class XBeeHumidifier(XBeeHumidifierEntity, HumidifierEntity, RestoreEntity):
             )
         )
 
-    @callback
-    def _apply_state(self, state: State) -> None:
-        """Apply state attributes from the previous state."""
-        if (
-            state is None
-            or state.attributes is None
-            or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
-        ):
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """Keep zone settings when the entity is unavailable."""
+        return RestoredExtraData(
+            {
+                "is_on": self._attr_is_on,
+                ATTR_HUMIDITY: self._attr_target_humidity,
+                ATTR_SAVED_HUMIDITY: self._attr_saved_target_humidity,
+                ATTR_MODE: self._attr_mode,
+            }
+        )
+
+    async def _async_restore_settings(self) -> None:
+        """Restore zone settings after a device reset."""
+        if (extra_data := await self.async_get_last_extra_data()) is not None:
+            attributes = extra_data.as_dict()
+            if isinstance(is_on := attributes.get("is_on"), bool):
+                self._apply_state(is_on, attributes)
+                return
+
+        old_state = await self.async_get_last_state()
+        if old_state is not None and old_state.state in (STATE_ON, STATE_OFF):
+            self._apply_state(old_state.state == STATE_ON, old_state.attributes)
             return
 
+        entity_history = await get_instance(self.hass).async_add_executor_job(
+            partial(
+                history.get_last_state_changes, self.hass, 10, entity_id=self.entity_id
+            )
+        )
+        for old_state in reversed(entity_history.get(self.entity_id, [])):
+            if old_state.state in (STATE_ON, STATE_OFF):
+                self._apply_state(old_state.state == STATE_ON, old_state.attributes)
+                return
+
+    @callback
+    def _apply_state(self, is_on: bool, attributes: Mapping[str, Any]) -> None:
+        """Apply settings from the previous state."""
+        self._attr_is_on = is_on
         if (
             self._attr_saved_target_humidity is not None
-            and state.attributes.get(ATTR_MODE) == MODE_AWAY
+            and attributes.get(ATTR_MODE) == MODE_AWAY
         ):
             self._attr_mode = MODE_AWAY
             self._attr_target_humidity, self._attr_saved_target_humidity = (
                 self._attr_saved_target_humidity,
                 self._attr_target_humidity,
             )
-        if state.attributes.get(ATTR_HUMIDITY) is not None:
-            self._attr_target_humidity = int(state.attributes[ATTR_HUMIDITY])
+        if attributes.get(ATTR_HUMIDITY) is not None:
+            self._attr_target_humidity = int(attributes[ATTR_HUMIDITY])
         if (
             self._attr_saved_target_humidity is not None
-            and state.attributes.get(ATTR_SAVED_HUMIDITY) is not None
+            and attributes.get(ATTR_SAVED_HUMIDITY) is not None
         ):
-            self._attr_saved_target_humidity = int(
-                state.attributes[ATTR_SAVED_HUMIDITY]
-            )
-        if state.attributes.get(ATTR_ACTION) is not None:
-            self._attr_action = state.attributes[ATTR_ACTION]
-        if state.state is not None:
-            self._attr_is_on = state.state == STATE_ON
-
-        self.schedule_update_ha_state()
+            self._attr_saved_target_humidity = int(attributes[ATTR_SAVED_HUMIDITY])
+        if attributes.get(ATTR_ACTION) is not None:
+            self._attr_action = attributes[ATTR_ACTION]
 
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
-        if self.coordinator.data.get("uptime", 0) <= 0:
+        if (
+            not self.coordinator.last_update_success
+            or self.coordinator.data.get("uptime", 0) <= 0
+        ):
+            self.async_write_ha_state()
             return  # Don't trust the data because the device has rebooted
         resp = self.coordinator.data.get("humidifier", {}).get(self._number)
 
