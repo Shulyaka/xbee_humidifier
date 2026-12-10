@@ -11,12 +11,14 @@ pytest-timeout
 pytest-asyncio
 pytest-twisted
 pytest-tornasync
-pytest-homeassistant-custom-component
+homeassistant>=2026.12.0
+pytest-homeassistant>=2026.12.0
 service_identity
 zha
 zha-quirks
 universal-silabs-flasher
 aiohttp_cors
+aiohasupervisor>=0.11.0
 aiousbwatcher
 ha_silabs_firmware_client
 psutil-home-assistant
