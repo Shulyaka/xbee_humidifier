@@ -8,8 +8,6 @@ from functools import partial
 from typing import Any
 
 from homeassistant.components.humidifier import (
-    ATTR_ACTION,
-    ATTR_HUMIDITY,
     MODE_AWAY,
     MODE_NORMAL,
     HumidifierAction,
@@ -17,15 +15,10 @@ from homeassistant.components.humidifier import (
     HumidifierEntity,
     HumidifierEntityDescription,
     HumidifierEntityFeature,
+    HumidifierEntityStateAttribute,
 )
 from homeassistant.components.recorder import get_instance, history
-from homeassistant.const import (
-    ATTR_MODE,
-    STATE_OFF,
-    STATE_ON,
-    STATE_UNAVAILABLE,
-    STATE_UNKNOWN,
-)
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, State, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
@@ -170,9 +163,9 @@ class XBeeHumidifier(XBeeHumidifierEntity, HumidifierEntity, RestoreEntity):
         return RestoredExtraData(
             {
                 "is_on": self._attr_is_on,
-                ATTR_HUMIDITY: self._attr_target_humidity,
+                HumidifierEntityStateAttribute.HUMIDITY: self._attr_target_humidity,
                 ATTR_SAVED_HUMIDITY: self._attr_saved_target_humidity,
-                ATTR_MODE: self._attr_mode,
+                HumidifierEntityStateAttribute.MODE: self._attr_mode,
             }
         )
 
@@ -205,22 +198,24 @@ class XBeeHumidifier(XBeeHumidifierEntity, HumidifierEntity, RestoreEntity):
         self._attr_is_on = is_on
         if (
             self._attr_saved_target_humidity is not None
-            and attributes.get(ATTR_MODE) == MODE_AWAY
+            and attributes.get(HumidifierEntityStateAttribute.MODE) == MODE_AWAY
         ):
             self._attr_mode = MODE_AWAY
             self._attr_target_humidity, self._attr_saved_target_humidity = (
                 self._attr_saved_target_humidity,
                 self._attr_target_humidity,
             )
-        if attributes.get(ATTR_HUMIDITY) is not None:
-            self._attr_target_humidity = int(attributes[ATTR_HUMIDITY])
+        if attributes.get(HumidifierEntityStateAttribute.HUMIDITY) is not None:
+            self._attr_target_humidity = int(
+                attributes[HumidifierEntityStateAttribute.HUMIDITY]
+            )
         if (
             self._attr_saved_target_humidity is not None
             and attributes.get(ATTR_SAVED_HUMIDITY) is not None
         ):
             self._attr_saved_target_humidity = int(attributes[ATTR_SAVED_HUMIDITY])
-        if attributes.get(ATTR_ACTION) is not None:
-            self._attr_action = attributes[ATTR_ACTION]
+        if attributes.get(HumidifierEntityStateAttribute.ACTION) is not None:
+            self._attr_action = attributes[HumidifierEntityStateAttribute.ACTION]
 
     @callback
     def _handle_coordinator_update(self) -> None:

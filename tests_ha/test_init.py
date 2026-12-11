@@ -6,27 +6,21 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 from homeassistant.components.humidifier import (
-    ATTR_HUMIDITY,
     DOMAIN as HUMIDIFIER,
     MODE_AWAY,
     MODE_NORMAL,
-    SERVICE_SET_HUMIDITY,
-    SERVICE_SET_MODE,
+    HumidifierEntityStateAttribute,
+    HumidifierService,
+    HumidifierServiceArgument,
 )
 from homeassistant.components.number import (
-    ATTR_VALUE,
     DOMAIN as NUMBER,
-    SERVICE_SET_VALUE,
+    NumberService,
+    NumberServiceArgument,
 )
-from homeassistant.components.switch import DOMAIN as SWITCH
+from homeassistant.components.switch import DOMAIN as SWITCH, SwitchService
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import (
-    ATTR_ENTITY_ID,
-    ATTR_MODE,
-    SERVICE_TURN_ON,
-    STATE_ON,
-    STATE_UNAVAILABLE,
-)
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, TargetKey
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import restore_state
 from pytest_homeassistant.common import (
@@ -471,8 +465,11 @@ async def test_refresh(
     commands["mode"].return_value = "OK"
     await hass.services.async_call(
         HUMIDIFIER,
-        SERVICE_SET_MODE,
-        service_data={ATTR_ENTITY_ID: ENTITY2, ATTR_MODE: "away"},
+        HumidifierService.SET_MODE,
+        service_data={
+            TargetKey.ENTITY_ID: ENTITY2,
+            HumidifierServiceArgument.MODE: "away",
+        },
         blocking=True,
     )
 
@@ -753,18 +750,26 @@ async def test_restore_after_unavailable_reload(
     for domain, service, data in [
         (
             HUMIDIFIER,
-            SERVICE_SET_HUMIDITY,
-            {ATTR_ENTITY_ID: ENTITY2, ATTR_HUMIDITY: 55},
+            HumidifierService.SET_HUMIDITY,
+            {TargetKey.ENTITY_ID: ENTITY2, HumidifierServiceArgument.HUMIDITY: 55},
         ),
-        (HUMIDIFIER, SERVICE_SET_MODE, {ATTR_ENTITY_ID: ENTITY2, ATTR_MODE: MODE_AWAY}),
         (
             HUMIDIFIER,
-            SERVICE_SET_HUMIDITY,
-            {ATTR_ENTITY_ID: ENTITY2, ATTR_HUMIDITY: 37},
+            HumidifierService.SET_MODE,
+            {TargetKey.ENTITY_ID: ENTITY2, HumidifierServiceArgument.MODE: MODE_AWAY},
         ),
-        (HUMIDIFIER, SERVICE_TURN_ON, {ATTR_ENTITY_ID: ENTITY2}),
-        (SWITCH, SERVICE_TURN_ON, {ATTR_ENTITY_ID: PUMP_BLOCK}),
-        (NUMBER, SERVICE_SET_VALUE, {ATTR_ENTITY_ID: PUMP_SPEED, ATTR_VALUE: 0}),
+        (
+            HUMIDIFIER,
+            HumidifierService.SET_HUMIDITY,
+            {TargetKey.ENTITY_ID: ENTITY2, HumidifierServiceArgument.HUMIDITY: 37},
+        ),
+        (HUMIDIFIER, HumidifierService.TURN_ON, {TargetKey.ENTITY_ID: ENTITY2}),
+        (SWITCH, SwitchService.TURN_ON, {TargetKey.ENTITY_ID: PUMP_BLOCK}),
+        (
+            NUMBER,
+            NumberService.SET_VALUE,
+            {TargetKey.ENTITY_ID: PUMP_SPEED, NumberServiceArgument.VALUE: 0},
+        ),
     ]:
         await hass.services.async_call(domain, service, data, blocking=True)
 
@@ -805,8 +810,8 @@ async def test_restore_after_unavailable_reload(
     await hass.async_block_till_done()
     state = hass.states.get(ENTITY2)
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_MODE] == MODE_AWAY
-    assert state.attributes[ATTR_HUMIDITY] == 37
+    assert state.attributes[HumidifierEntityStateAttribute.MODE] == MODE_AWAY
+    assert state.attributes[HumidifierEntityStateAttribute.HUMIDITY] == 37
     assert state.attributes["saved_humidity"] == 55
     assert hass.states.get(PUMP_SPEED).state == "0"
 

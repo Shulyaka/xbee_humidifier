@@ -3,12 +3,8 @@
 from unittest.mock import patch
 
 import pytest
-from homeassistant.components.switch import (
-    DOMAIN as SWITCH,
-    SERVICE_TURN_OFF,
-    SERVICE_TURN_ON,
-)
-from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON
+from homeassistant.components.switch import DOMAIN as SWITCH, SwitchService
+from homeassistant.const import STATE_OFF, STATE_ON, TargetKey
 from homeassistant.core import State
 
 from .conftest import commands
@@ -50,8 +46,8 @@ async def test_switch_services(
 
     await hass.services.async_call(
         SWITCH,
-        SERVICE_TURN_ON,
-        {ATTR_ENTITY_ID: entity},
+        SwitchService.TURN_ON,
+        {TargetKey.ENTITY_ID: entity},
         blocking=True,
     )
 
@@ -63,8 +59,8 @@ async def test_switch_services(
 
     await hass.services.async_call(
         SWITCH,
-        SERVICE_TURN_OFF,
-        {ATTR_ENTITY_ID: entity},
+        SwitchService.TURN_OFF,
+        {TargetKey.ENTITY_ID: entity},
         blocking=True,
     )
 
