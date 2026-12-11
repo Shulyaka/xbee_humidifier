@@ -1,11 +1,11 @@
 """Test xbee_humidifier number."""
 
 from homeassistant.components.number import (
-    ATTR_VALUE,
     DOMAIN as NUMBER,
-    SERVICE_SET_VALUE,
+    NumberService,
+    NumberServiceArgument,
 )
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.const import TargetKey
 
 from .conftest import commands
 from .const import IEEE
@@ -43,8 +43,8 @@ async def test_number_local_update(hass, data_from_device, test_config_entry):
 
     await hass.services.async_call(
         NUMBER,
-        SERVICE_SET_VALUE,
-        {ATTR_ENTITY_ID: ENTITY, ATTR_VALUE: 327},
+        NumberService.SET_VALUE,
+        {TargetKey.ENTITY_ID: ENTITY, NumberServiceArgument.VALUE: 327},
         blocking=True,
     )
 

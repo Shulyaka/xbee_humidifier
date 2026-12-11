@@ -8,9 +8,8 @@ import json
 import logging
 
 from homeassistant.components.zha import DOMAIN as ZHA_DOMAIN
-from homeassistant.components.zha.const import ZHAService
+from homeassistant.components.zha.const import ZHAService, ZHAServiceArgument
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_COMMAND
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from zha.application.const import (
@@ -178,7 +177,7 @@ class XBeeHumidifierApiClient:
         data = {
             ATTR_CLUSTER_ID: XBEE_DATA_CLUSTER,
             ATTR_CLUSTER_TYPE: CLUSTER_TYPE_IN,
-            ATTR_COMMAND: SERIAL_DATA_CMD,
+            ZHAServiceArgument.COMMAND: SERIAL_DATA_CMD,
             ATTR_COMMAND_TYPE: CLUSTER_COMMAND_SERVER,
             ATTR_ENDPOINT_ID: XBEE_DATA_ENDPOINT,
             ATTR_IEEE: self.device_ieee,

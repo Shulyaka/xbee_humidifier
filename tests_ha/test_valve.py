@@ -1,14 +1,8 @@
 """Test xbee_humidifier valves."""
 
 import pytest
-from homeassistant.components.valve import (
-    DOMAIN as VALVE,
-    SERVICE_CLOSE_VALVE,
-    SERVICE_OPEN_VALVE,
-    STATE_CLOSED,
-    STATE_OPEN,
-)
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.components.valve import DOMAIN as VALVE, ValveService, ValveState
+from homeassistant.const import TargetKey
 
 from .conftest import commands
 from .const import IEEE
@@ -22,10 +16,10 @@ ENT_VALVE4 = "valve.xbee_humidifier_main_unit_pressure_drop_valve"
 def test_valve_init(hass, data_from_device, test_config_entry):
     """Test that all valve entities are created."""
 
-    assert hass.states.get(ENT_VALVE1).state == STATE_CLOSED
-    assert hass.states.get(ENT_VALVE2).state == STATE_CLOSED
-    assert hass.states.get(ENT_VALVE3).state == STATE_CLOSED
-    assert hass.states.get(ENT_VALVE4).state == STATE_CLOSED
+    assert hass.states.get(ENT_VALVE1).state == ValveState.CLOSED
+    assert hass.states.get(ENT_VALVE2).state == ValveState.CLOSED
+    assert hass.states.get(ENT_VALVE3).state == ValveState.CLOSED
+    assert hass.states.get(ENT_VALVE4).state == ValveState.CLOSED
 
 
 @pytest.mark.parametrize(
@@ -42,19 +36,19 @@ async def test_valve_services(
 ):
     """Test valve open/close."""
 
-    assert hass.states.get(entity).state == STATE_CLOSED
+    assert hass.states.get(entity).state == ValveState.CLOSED
 
     commands[command].return_value = "OK"
     commands[command].reset_mock()
 
     await hass.services.async_call(
         VALVE,
-        SERVICE_OPEN_VALVE,
-        {ATTR_ENTITY_ID: entity},
+        ValveService.OPEN,
+        {TargetKey.ENTITY_ID: entity},
         blocking=True,
     )
 
-    assert hass.states.get(entity).state == STATE_OPEN
+    assert hass.states.get(entity).state == ValveState.OPEN
     commands[command].assert_called_once_with(
         True if number is None else [number, True]
     )
@@ -62,12 +56,12 @@ async def test_valve_services(
 
     await hass.services.async_call(
         VALVE,
-        SERVICE_CLOSE_VALVE,
-        {ATTR_ENTITY_ID: entity},
+        ValveService.CLOSE,
+        {TargetKey.ENTITY_ID: entity},
         blocking=True,
     )
 
-    assert hass.states.get(entity).state == STATE_CLOSED
+    assert hass.states.get(entity).state == ValveState.CLOSED
     commands[command].assert_called_once_with(
         False if number is None else [number, False]
     )
@@ -87,14 +81,14 @@ async def test_valve_remote_update(
 ):
     """Test valve remote open/close."""
 
-    assert hass.states.get(entity).state == STATE_CLOSED
+    assert hass.states.get(entity).state == ValveState.CLOSED
 
     data_from_device(hass, IEEE, {data: True})
     await hass.async_block_till_done()
 
-    assert hass.states.get(entity).state == STATE_OPEN
+    assert hass.states.get(entity).state == ValveState.OPEN
 
     data_from_device(hass, IEEE, {data: False})
     await hass.async_block_till_done()
 
-    assert hass.states.get(entity).state == STATE_CLOSED
+    assert hass.states.get(entity).state == ValveState.CLOSED

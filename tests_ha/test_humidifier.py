@@ -3,16 +3,13 @@
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.components.humidifier import (
-    ATTR_ACTION,
-    ATTR_HUMIDITY,
     DOMAIN as HUMIDIFIER,
     MODE_AWAY,
-    SERVICE_SET_HUMIDITY,
-    SERVICE_SET_MODE,
-    SERVICE_TURN_OFF,
-    SERVICE_TURN_ON,
+    HumidifierEntityStateAttribute,
+    HumidifierService,
+    HumidifierServiceArgument,
 )
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_MODE, STATE_OFF
+from homeassistant.const import STATE_OFF, TargetKey
 from homeassistant.core import State
 
 from .conftest import calls, commands
@@ -76,8 +73,8 @@ async def test_humidifier_services(hass, data_from_device, test_config_entry):
 
     await hass.services.async_call(
         HUMIDIFIER,
-        SERVICE_TURN_ON,
-        {ATTR_ENTITY_ID: ENTITY2},
+        HumidifierService.TURN_ON,
+        {TargetKey.ENTITY_ID: ENTITY2},
         blocking=True,
     )
     await hass.async_block_till_done()
@@ -96,8 +93,8 @@ async def test_humidifier_services(hass, data_from_device, test_config_entry):
     commands["hum"].reset_mock()
     await hass.services.async_call(
         HUMIDIFIER,
-        SERVICE_TURN_OFF,
-        service_data={ATTR_ENTITY_ID: ENTITY2},
+        HumidifierService.TURN_OFF,
+        service_data={TargetKey.ENTITY_ID: ENTITY2},
         blocking=True,
     )
 
@@ -109,8 +106,11 @@ async def test_humidifier_services(hass, data_from_device, test_config_entry):
     commands["target_hum"].return_value = "OK"
     await hass.services.async_call(
         HUMIDIFIER,
-        SERVICE_SET_HUMIDITY,
-        service_data={ATTR_ENTITY_ID: ENTITY2, ATTR_HUMIDITY: 44},
+        HumidifierService.SET_HUMIDITY,
+        service_data={
+            TargetKey.ENTITY_ID: ENTITY2,
+            HumidifierServiceArgument.HUMIDITY: 44,
+        },
         blocking=True,
     )
 
@@ -123,8 +123,11 @@ async def test_humidifier_services(hass, data_from_device, test_config_entry):
     commands["mode"].return_value = "OK"
     await hass.services.async_call(
         HUMIDIFIER,
-        SERVICE_SET_MODE,
-        service_data={ATTR_ENTITY_ID: ENTITY2, ATTR_MODE: "away"},
+        HumidifierService.SET_MODE,
+        service_data={
+            TargetKey.ENTITY_ID: ENTITY2,
+            HumidifierServiceArgument.MODE: "away",
+        },
         blocking=True,
     )
 
@@ -139,8 +142,11 @@ async def test_humidifier_services(hass, data_from_device, test_config_entry):
     commands["mode"].reset_mock()
     await hass.services.async_call(
         HUMIDIFIER,
-        SERVICE_SET_MODE,
-        service_data={ATTR_ENTITY_ID: ENTITY3, ATTR_MODE: "away"},
+        HumidifierService.SET_MODE,
+        service_data={
+            TargetKey.ENTITY_ID: ENTITY3,
+            HumidifierServiceArgument.MODE: "away",
+        },
         blocking=True,
     )
 
@@ -197,11 +203,10 @@ async def test_humidifier_services(hass, data_from_device, test_config_entry):
         ENTITY1,
         STATE_OFF,
         {
-            ATTR_ENTITY_ID: ENTITY1,
-            ATTR_HUMIDITY: "40",
-            ATTR_MODE: MODE_AWAY,
+            HumidifierEntityStateAttribute.HUMIDITY: "40",
+            HumidifierEntityStateAttribute.MODE: MODE_AWAY,
             ATTR_SAVED_HUMIDITY: "34",
-            ATTR_ACTION: "off",
+            HumidifierEntityStateAttribute.ACTION: "off",
         },
     ),
 )
