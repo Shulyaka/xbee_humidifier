@@ -1,6 +1,6 @@
 """Test tosr0x lib."""
 
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 from mock_time import sleep_ms
@@ -181,9 +181,18 @@ def test_tosr0x(mock_stdin, mock_stdout):
         tosr.temperature
     assert str(excinfo.value) == "Failed to get temperature: b'\\x01\\x02\\x03'"
     assert mock_stdin.call_count == 20
-    assert mock_stdout.call_count == 10
-    for x in range(10):
-        assert mock_stdout.call_args_list[x][0][0] == "a"
+    assert mock_stdout.call_args_list == [call("a")] * 10
+
+
+@patch("flash.tosr0x.stdout.buffer.write")
+@patch("flash.tosr0x.stdin.buffer.read")
+def test_temperature_transport_retry(mock_stdin, mock_stdout):
+    """Retry malformed replies and return the first complete temperature word."""
+    tosr = tosr0x.Tosr0x()
+    mock_stdout.reset_mock()
+    mock_stdin.side_effect = [None, b"abc"] * 9 + [None, b"\x80\xe2"]
+    assert tosr.temperature == -2033.875
+    assert mock_stdout.call_args_list == [call("a")] * 10
 
 
 @patch("flash.tosr0x.stdout.buffer.write")

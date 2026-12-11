@@ -66,7 +66,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
             name="pressure_in",
             coordinator=coordinator,
             entity_description=entity_description,
-            conversion=lambda x: (x / 4096 * 3.3 * 8 - 4) / 3,
+            conversion=lambda x: (
+                (x / 4096 * 3.3 * 8 - 4) / 3 if x is not None else None
+            ),
         )
     )
 

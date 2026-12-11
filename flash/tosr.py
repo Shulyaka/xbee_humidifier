@@ -34,7 +34,7 @@ class TosrSwitch(Sensor):
 
 
 class TosrTemp(Sensor):
-    """TOSR0X-T temperature sensor."""
+    """TOSR0X-T DS18B20 temperature sensor."""
 
     _readonly = True
     _period = 30000
@@ -42,7 +42,11 @@ class TosrTemp(Sensor):
 
     def _get(self):
         """Get the temperature."""
-        return _tosr.temperature
+        for _ in range(3):
+            temperature = _tosr.temperature
+            if -55 <= temperature <= 125:
+                return temperature
+        raise RuntimeError("DS18B20 temperature out of range: {}".format(temperature))
 
 
 tosr_switch = [TosrSwitch(x + 1) for x in range(4)]

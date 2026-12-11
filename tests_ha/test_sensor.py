@@ -3,6 +3,7 @@
 import datetime as dt
 
 import pytest
+from homeassistant.const import STATE_UNKNOWN
 
 from .conftest import commands
 from .const import IEEE
@@ -41,6 +42,20 @@ async def test_sensor(
     await hass.async_block_till_done()
 
     assert hass.states.get(entity).state[:4] == newvalue
+
+
+async def test_pressure_waits_for_first_sample(
+    hass, data_from_device, test_config_entry
+):
+    """Keep the pressure unknown until the device measures it."""
+    commands["pressure_in"].return_value = None
+    assert await hass.config_entries.async_reload(test_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(ENTITY2).state == STATE_UNKNOWN
+
+    data_from_device(hass, IEEE, {"pressure_in": 4158})
+    await hass.async_block_till_done()
+    assert float(hass.states.get(ENTITY2).state) == pytest.approx(7.6, abs=0.01)
 
 
 async def test_uptime_set(hass, data_from_device, test_config_entry):
