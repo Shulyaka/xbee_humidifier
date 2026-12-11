@@ -52,17 +52,25 @@ def test_digital_input():
     """Test DigitalInput class."""
     main_loop.reset()
     mock_Pin.init.reset_mock()
+    mock_Pin.value.reset_mock()
 
     binary_sensor = xbeepin.DigitalInput("D0")
     mock_Pin.init.assert_called_once_with("D0", mock_Pin.IN, mock_Pin.PULL_UP)
 
     # Set up the test
-    binary_sensor._pin.value.reset_mock()
     binary_sensor._pin.value.return_value = False
     callback = mock.MagicMock()
     binary_sensor.subscribe(callback)
+    binary_sensor._pin.value.assert_not_called()
+
+    main_loop.run_once()
+    callback.assert_called_once_with(False)
+    binary_sensor._pin.value.assert_called_once_with()
+    assert binary_sensor.state is False
 
     # Test that sensor is not read too often
+    callback.reset_mock()
+    binary_sensor._pin.value.reset_mock()
     main_loop.run_once()
     assert callback.call_count == 0
     assert binary_sensor._pin.value.call_count == 0
@@ -117,17 +125,25 @@ def test_analog_input():
     """Test AnalogInput class."""
     main_loop.reset()
     mock_ADC.init.reset_mock()
+    mock_ADC.read.reset_mock()
 
     sensor = xbeepin.AnalogInput("D0", lowpass=2500)
     mock_ADC.init.assert_called_once_with("D0")
 
     # Set up the test
-    sensor._pin.read.reset_mock()
     sensor._pin.read.return_value = 10
     callback = mock.MagicMock()
     sensor.subscribe(callback)
+    sensor._pin.read.assert_not_called()
+
+    main_loop.run_once()
+    callback.assert_called_once_with(10)
+    sensor._pin.read.assert_called_once_with()
+    assert sensor.state == 10
 
     # Test that sensor is not read too often
+    callback.reset_mock()
+    sensor._pin.read.reset_mock()
     main_loop.run_once()
     assert callback.call_count == 0
     assert sensor._pin.read.call_count == 0
@@ -135,7 +151,7 @@ def test_analog_input():
     # Test that sensor is read after 500 ms
     sleep_ms(500)
     main_loop.run_once()
-    callback.assert_called_once_with(10)
+    callback.assert_not_called()
     assert sensor.state == 10
     sensor._pin.read.assert_called_once_with()
 

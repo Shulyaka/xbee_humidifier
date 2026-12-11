@@ -21,6 +21,7 @@ class Sensor:
     _readonly = False
     _period = None
     _lowpass = None
+    _updates = None
 
     def __init__(self, value=None, period=None, lowpass=None):
         """Init the class."""
@@ -41,16 +42,13 @@ class Sensor:
         except TypeError:
             self.state = self._type()
 
-        self.update()
-
-        if self._period is not None:
-            self._updates = main_loop.schedule_task(
-                lambda: self.update(auto=True),
-                next_run=self._period,
-                period=self._period,
+        # Defer getting the initial value because _get may raise
+        if self._period is not None or type(self)._get is not Sensor._get:
+            updates = main_loop.schedule_task(
+                lambda: self.update(auto=True), period=self._period
             )
-        else:
-            self._updates = None
+            if self._period is not None:
+                self._updates = updates
 
     def __del__(self):
         """Cancel callbacks."""
