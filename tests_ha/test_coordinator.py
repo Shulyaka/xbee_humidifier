@@ -52,6 +52,16 @@ async def test_synchronous_command(hass, data_from_device):
     assert result["bind"] == "OK"
 
 
+async def test_bind_with_uppercase_ieee(hass, data_from_device):
+    """Match ZHA's lowercase bind response to an existing uppercase entry."""
+    client = XBeeHumidifierApiClient(hass, "00:11:22:33:44:55:AA:BB")
+    try:
+        assert await client.async_command("bind", retry_count=1) == "OK"
+        assert client.device_ieee == "00:11:22:33:44:55:aa:bb"
+    finally:
+        client.stop()
+
+
 async def test_asynchronous_command(hass, data_from_device):
     """Test asynchronous command call."""
 

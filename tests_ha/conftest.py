@@ -164,6 +164,8 @@ def data_from_device_fixture(hass: HomeAssistant):
 
     def data_from_device(hass, ieee, data):
         """Simulate receiving data from device."""
+        # ZHA emits lowercase IEEE addresses regardless of the request's casing.
+        ieee = ieee.lower()
         hass.bus.async_fire(
             "zha_event",
             {
